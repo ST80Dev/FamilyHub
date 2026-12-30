@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="no-referrer" />
+    <title>FamilyHub · collegamento Gmail</title>
+  </head>
+  <body>
+    <p>Collegamento in corso…</p>
+    <script>
+      // Google rimanda qui con il token nel frammento, che non arriva al server.
+      const p = new URLSearchParams(location.hash.slice(1))
+      const expected = sessionStorage.getItem('fh.gmail.state')
+      sessionStorage.removeItem('fh.gmail.state')
+      const ok = expected && p.get('state') === expected
+      if (ok && p.get('access_token')) {
+        sessionStorage.setItem(
+          'fh.gmail.token',
+          JSON.stringify({
+            token: p.get('access_token'),
+            expiresAt: Date.now() + (Number(p.get('expires_in')) - 60) * 1000,
+          }),
+        )
+        location.replace('/posta')
+      } else {
+        location.replace('/posta?errore=1')
+      }
+    </script>
+  </body>
+</html>

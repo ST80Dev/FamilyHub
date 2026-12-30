@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { AppShell } from '../components/layout/AppShell'
 import { ReceiptForm } from '../components/receipts/ReceiptForm'
 import { WarrantyForm } from '../components/warranties/WarrantyForm'
@@ -32,7 +32,8 @@ export default function Receipts() {
   const r = useReceipts()
   const w = useWarranties()
 
-  const [tab, setTab] = useState<Tab>('receipts')
+  const [params, setParams] = useSearchParams()
+  const tab: Tab = params.get('tab') === 'garanzie' ? 'warranties' : 'receipts'
   const [creating, setCreating] = useState(false)
   const [editingReceipt, setEditingReceipt] = useState<Receipt | null>(null)
   const [editingWarranty, setEditingWarranty] = useState<Warranty | null>(null)
@@ -69,7 +70,7 @@ export default function Receipts() {
           <h1 className="font-display text-3xl font-bold tracking-tight text-ink">Scontrini</h1>
           <p className="mt-1 text-sm text-ink-soft">Ricevute per il 730 e garanzie dei prodotti.</p>
         </div>
-        <Button size="sm" onClick={() => setCreating(true)}>
+        <Button size="sm" className="shrink-0 whitespace-nowrap" onClick={() => setCreating(true)}>
           {tab === 'receipts' ? '+ Nuovo' : '+ Nuova'}
         </Button>
       </div>
@@ -81,7 +82,7 @@ export default function Receipts() {
             type="button"
             role="tab"
             aria-selected={tab === t}
-            onClick={() => setTab(t)}
+            onClick={() => setParams(t === 'warranties' ? { tab: 'garanzie' } : {}, { replace: true })}
             className={`rounded-xl py-2 text-sm font-semibold transition-colors ${
               tab === t ? 'candy-peach-grad text-white clay-sm' : 'text-ink-soft hover:text-ink'
             }`}

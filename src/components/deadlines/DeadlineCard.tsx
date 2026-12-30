@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { MouseEvent } from 'react'
 import type { Deadline, Person } from '../../types'
 import { Card, IconTile, Badge } from '../ui'
@@ -11,6 +12,8 @@ interface Props {
   person?: Person | null
   onClick?: () => void
   onPostpone?: (deadline: Deadline) => void
+  /** Mostra "✓ fatto", con un secondo tocco di conferma. */
+  onComplete?: (deadline: Deadline) => Promise<void>
 }
 
 function whenLabel(dueDate: string): string {
@@ -28,7 +31,9 @@ function urgencyTone(due: string) {
   return 'green' as const
 }
 
-export function DeadlineCard({ deadline, person, onClick, onPostpone }: Props) {
+export function DeadlineCard({ deadline, person, onClick, onPostpone, onComplete }: Props) {
+  const [confirming, setConfirming] = useState(false)
+  const [completing, setCompleting] = useState(false)
   const meta = deadlineMeta(deadline.type)
   const title = deadline.title?.trim() || meta.label
   const when = whenLabel(deadline.due_date)
@@ -38,6 +43,18 @@ export function DeadlineCard({ deadline, person, onClick, onPostpone }: Props) {
   function handlePostpone(e: MouseEvent<HTMLButtonElement>) {
     e.stopPropagation()
     onPostpone?.(deadline)
+  }
+
+  async function handleComplete(e: MouseEvent<HTMLButtonElement>) {
+    e.stopPropagation()
+    if (!confirming) {
+      setConfirming(true)
+      return
+    }
+    setCompleting(true)
+    await onComplete?.(deadline)
+    setCompleting(false)
+    setConfirming(false)
   }
 
   return (
@@ -97,6 +114,21 @@ export function DeadlineCard({ deadline, person, onClick, onPostpone }: Props) {
             className="rounded-full bg-[color:var(--surface-2)] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-ink-soft hover:text-ink"
           >
             ⏭ posponi
+          </button>
+        )}
+        {onComplete && (
+          <button
+            type="button"
+            onClick={handleComplete}
+            onBlur={() => setConfirming(false)}
+            disabled={completing}
+            className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
+              confirming
+                ? 'candy-mint-grad text-[color:var(--candy-ink)]'
+                : 'bg-[color:var(--surface-2)] text-ink-soft hover:text-ink'
+            }`}
+          >
+            {confirming ? 'confermi?' : '✓ fatto'}
           </button>
         )}
       </div>

@@ -1,7 +1,5 @@
 import { useMemo } from 'react'
 import { Card } from '../ui'
-import { useDeadlines } from '../../hooks/useDeadlines'
-import { useSubscriptions } from '../../hooks/useSubscriptions'
 import { usePaymentMethods } from '../../hooks/usePaymentMethods'
 import { daysUntil, nextBillingDate, todayISO } from '../../lib/deadlineEngine'
 import { formatCurrency } from '../../lib/format'
@@ -9,7 +7,7 @@ import {
   PAYMENT_METHOD_ICON,
   paymentMethodLabel,
 } from '../../lib/paymentMethodMeta'
-import type { PaymentMethod } from '../../types'
+import type { Deadline, PaymentMethod, Subscription } from '../../types'
 
 interface WeekItem {
   source: 'deadline' | 'subscription'
@@ -30,9 +28,12 @@ interface Bucket {
 
 const NO_METHOD_KEY = '__none__'
 
-export function WeeklyExpenses() {
-  const { deadlines } = useDeadlines()
-  const { subscriptions } = useSubscriptions()
+interface Props {
+  deadlines: Deadline[]
+  subscriptions: Subscription[]
+}
+
+export function WeeklyExpenses({ deadlines, subscriptions }: Props) {
   const { paymentMethods } = usePaymentMethods()
 
   const items: WeekItem[] = useMemo(() => {

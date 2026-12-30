@@ -85,6 +85,22 @@ export default function Settings() {
         </div>
       </Card>
 
+      <Card variant="surface" padding="lg" radius="xl" className="mt-4">
+        <h2 className="font-display text-lg font-bold text-ink">Lettura automatica</h2>
+        <p className="mt-1 text-sm text-ink-soft">
+          Foto, PDF ed email che fai analizzare vengono inviati al servizio AI di
+          Anthropic (Stati Uniti). Nulla viene registrato senza la tua conferma.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Link to="/scansiona">
+            <Button size="sm" variant="secondary">📷 Scansiona</Button>
+          </Link>
+          <Link to="/posta">
+            <Button size="sm" variant="secondary">✉️ Posta</Button>
+          </Link>
+        </div>
+      </Card>
+
       <PersonsSection />
 
       <PaymentMethodsSection />

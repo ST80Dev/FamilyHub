@@ -1,12 +1,15 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AppShell } from '../components/layout/AppShell'
-import { Button, Card, Chip } from '../components/ui'
+import { Button, Card, Chip, Notice } from '../components/ui'
+import { useCompleteDeadline } from '../hooks/useCompleteDeadline'
+import { useEmailSuggestions } from '../hooks/useEmailSuggestions'
 import { useFamily } from '../hooks/useFamily'
 import { useDeadlines } from '../hooks/useDeadlines'
 import { useSubscriptions } from '../hooks/useSubscriptions'
 import { useVouchers } from '../hooks/useVouchers'
 import { usePersons } from '../hooks/usePersons'
+import { useWarranties } from '../hooks/useWarranties'
 import { DeadlineCard } from '../components/deadlines/DeadlineCard'
 import { PostponeDeadlineModal } from '../components/deadlines/PostponeDeadlineModal'
 import { VoucherCard } from '../components/vouchers/VoucherCard'
@@ -55,13 +58,23 @@ function firstName(input?: string | null): string {
   return trimmed.charAt(0).toUpperCase() + trimmed.slice(1)
 }
 
+function greeting(): string {
+  const h = new Date().getHours()
+  if (h >= 5 && h < 13) return 'Buongiorno'
+  if (h >= 13 && h < 18) return 'Buon pomeriggio'
+  return 'Buonasera'
+}
+
 export default function Dashboard() {
   const { user } = useAuth()
   const { family, membership, loading: famLoading } = useFamily()
-  const { deadlines, loading: dlLoading, refresh: refreshDeadlines } = useDeadlines()
-  const { subscriptions: allSubs, loading: subLoading } = useSubscriptions()
+  const { deadlines, loading: dlLoading, error: dlError, refresh: refreshDeadlines } = useDeadlines()
+  const { complete, error: completeError } = useCompleteDeadline(refreshDeadlines)
+  const { subscriptions: allSubs, loading: subLoading, error: subError, refresh: refreshSubs } = useSubscriptions()
   const { vouchers, refresh: refreshVouchers } = useVouchers()
   const { persons } = usePersons()
+  const { warranties } = useWarranties()
+  const { items: suggestions } = useEmailSuggestions()
   const [postponing, setPostponing] = useState<Deadline | null>(null)
   const personById = useMemo(
     () => new Map(persons.map((p) => [p.id, p])),
@@ -137,6 +150,16 @@ export default function Dashboard() {
       })
   }, [vouchers])
 
+  const expiringWarranties = useMemo(
+    () =>
+      warranties.filter((w) => {
+        if (!w.expiry_date) return false
+        const d = daysUntil(w.expiry_date)
+        return d >= 0 && d <= 60
+      }),
+    [warranties],
+  )
+
   const overdueTotal = overdueDeadlines.length + expiredVouchers.length
 
   const cancellationAlerts = useMemo(() => {
@@ -177,7 +200,7 @@ export default function Dashboard() {
     <AppShell>
       <section className="mt-2 px-1">
         <h2 className="font-display text-3xl font-bold leading-tight tracking-tight text-ink">
-          Buongiorno, {greetName}
+          {greeting()}, {greetName}
         </h2>
         <p className="mt-1 text-sm text-ink-soft">
           {totalUpcoming === 0
@@ -185,6 +208,46 @@ export default function Dashboard() {
             : `${totalUpcoming} ${totalUpcoming === 1 ? 'cosa da tenere d’occhio' : 'cose da tenere d’occhio'} nei prossimi 60 giorni`}
         </p>
       </section>
+
+      {(completeError || dlError || subError) && (
+        <Notice
+          className="mt-4"
+          onRetry={
+            completeError
+              ? undefined
+              : () => {
+                  refreshDeadlines()
+                  refreshSubs()
+                }
+          }
+        >
+          {completeError || dlError || subError}
+        </Notice>
+      )}
+
+      {/* Azioni rapide */}
+      <nav aria-label="Azioni rapide" className="mt-4 grid grid-cols-3 gap-3">
+        {[
+          { to: '/scansiona', icon: '📷', label: 'Scansiona', badge: 0 },
+          { to: '/posta', icon: '✉️', label: 'Posta', badge: suggestions.length },
+          { to: '/scontrini', icon: '🧾', label: 'Scontrini', badge: 0 },
+        ].map((a) => (
+          <Link
+            key={a.to}
+            to={a.to}
+            className="relative flex flex-col items-center gap-1 rounded-2xl bg-[color:var(--surface)] py-3 text-xs font-bold text-ink clay-sm"
+          >
+            <span className="text-2xl" aria-hidden>{a.icon}</span>
+            {a.label}
+            {a.badge > 0 && (
+              <span className="absolute right-2 top-2 rounded-full px-2 py-0.5 text-[10px] text-white candy-red-grad">
+                {a.badge}
+                <span className="sr-only"> da confermare</span>
+              </span>
+            )}
+          </Link>
+        ))}
+      </nav>
 
       {/* In ritardo — banner in evidenza */}
       {overdueTotal > 0 && (
@@ -229,6 +292,7 @@ export default function Dashboard() {
                   deadline={d}
                   person={d.person_id ? personById.get(d.person_id) : null}
                   onPostpone={setPostponing}
+                  onComplete={complete}
                 />
               ))}
               {overdueDeadlines.length > 3 && (
@@ -327,7 +391,7 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      <WeeklyExpenses />
+      <WeeklyExpenses deadlines={deadlines} subscriptions={allSubs} />
 
       {/* In arrivo */}
       <section className="mt-6">
@@ -344,7 +408,7 @@ export default function Dashboard() {
           {dlLoading && (
             <div className="text-center text-sm text-ink-soft">Caricamento…</div>
           )}
-          {!dlLoading && upcoming.length === 0 && (
+          {!dlLoading && !dlError && upcoming.length === 0 && (
             <Card variant="surface" padding="lg" className="text-center">
               <p className="text-sm text-ink-soft">
                 Tutto in ordine, nessuna scadenza nei prossimi 60 giorni.
@@ -363,6 +427,7 @@ export default function Dashboard() {
               key={d.id}
               deadline={d}
               person={d.person_id ? personById.get(d.person_id) : null}
+              onComplete={complete}
             />
           ))}
         </div>
@@ -390,6 +455,29 @@ export default function Dashboard() {
                 person={v.person_id ? personById.get(v.person_id) : null}
                 onChanged={refreshVouchers}
               />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Garanzie in scadenza */}
+      {expiringWarranties.length > 0 && (
+        <section className="mt-6">
+          <h2 className="font-display px-1 text-xl font-bold text-ink">
+            Garanzie in scadenza
+          </h2>
+          <div className="mt-3 space-y-2">
+            {expiringWarranties.slice(0, 3).map((w) => (
+              <Link key={w.id} to="/scontrini?tab=garanzie" className="block">
+                <Card variant="surface" padding="sm" radius="lg">
+                  <div className="text-[15px] font-bold leading-tight text-ink">
+                    🛡️ {w.product_name}
+                  </div>
+                  <div className="mt-0.5 text-xs text-ink-soft">
+                    Difetti? Falli valere entro il {formatDate(w.expiry_date)}
+                  </div>
+                </Card>
+              </Link>
             ))}
           </div>
         </section>
@@ -479,7 +567,7 @@ export default function Dashboard() {
         </section>
       )}
 
-      {subscriptions.length === 0 && !subLoading && (
+      {subscriptions.length === 0 && !subLoading && !subError && (
         <section className="mt-7">
           <Card variant="surface" padding="lg" className="text-center">
             <div className="text-3xl" aria-hidden>💳</div>

@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AppShell } from '../components/layout/AppShell'
-import { Button, Card } from '../components/ui'
+import { Button, Card, Notice } from '../components/ui'
 import { useAuth } from '../hooks/useAuth'
+import { useCompleteDeadline } from '../hooks/useCompleteDeadline'
 import { useFamily } from '../hooks/useFamily'
 import { useDeadlines } from '../hooks/useDeadlines'
 import { usePersons } from '../hooks/usePersons'
@@ -10,6 +11,8 @@ import { DeadlineCard } from '../components/deadlines/DeadlineCard'
 import { DeadlineForm } from '../components/deadlines/DeadlineForm'
 import { PostponeDeadlineModal } from '../components/deadlines/PostponeDeadlineModal'
 import { urgencyBucket } from '../lib/deadlineEngine'
+import { deadlineMeta } from '../lib/deadlineMeta'
+import { formatDate } from '../lib/format'
 import { recordOwnership } from '../lib/ownership'
 import type { Deadline } from '../types'
 
@@ -28,7 +31,8 @@ const GROUP_ORDER: Group[] = ['overdue', 'within7', 'within30', 'within60', 'lat
 export default function Deadlines() {
   const { user } = useAuth()
   const { family, loading: famLoading } = useFamily()
-  const { deadlines, loading, refresh } = useDeadlines()
+  const { deadlines, loading, error: loadError, refresh } = useDeadlines()
+  const { complete, reopen, error } = useCompleteDeadline(refresh)
   const { persons } = usePersons()
   const personById = useMemo(
     () => new Map(persons.map((p) => [p.id, p])),
@@ -55,6 +59,13 @@ export default function Deadlines() {
     return out
   }, [deadlines])
 
+  // Le ultime completate per prime.
+  const done = useMemo(
+    () => deadlines.filter((d) => d.status === 'done').reverse(),
+    [deadlines],
+  )
+  const pendingCount = deadlines.length - done.length
+
   if (famLoading || !user) return null
 
   const scope = recordOwnership(family, user.id)
@@ -67,9 +78,11 @@ export default function Deadlines() {
             Scadenze
           </h1>
           <p className="mt-1 text-sm text-ink-soft">
-            {deadlines.length === 0
-              ? 'Nessuna scadenza tracciata'
-              : `${deadlines.length} ${deadlines.length === 1 ? 'scadenza' : 'scadenze'}`}
+            {loading || loadError
+              ? '\u00a0'
+              : pendingCount === 0
+              ? 'Nessuna scadenza in sospeso'
+              : `${pendingCount} ${pendingCount === 1 ? 'scadenza' : 'scadenze'}`}
           </p>
         </div>
         <Button size="sm" onClick={() => setCreating(true)}>
@@ -89,11 +102,17 @@ export default function Deadlines() {
         </Card>
       )}
 
+      {(error || loadError) && (
+        <Notice className="mt-4" onRetry={error ? undefined : refresh}>
+          {error || loadError}
+        </Notice>
+      )}
+
       {loading && (
         <div className="mt-8 text-center text-sm text-ink-soft">Caricamento…</div>
       )}
 
-      {!loading && deadlines.length === 0 && (
+      {!loading && !loadError && deadlines.length === 0 && (
         <Card variant="surface" padding="lg" className="mt-6 text-center">
           <div className="mb-3 text-4xl" aria-hidden>
             📅
@@ -143,6 +162,7 @@ export default function Deadlines() {
                       person={d.person_id ? personById.get(d.person_id) : null}
                       onClick={() => setEditing(d)}
                       onPostpone={setPostponing}
+                      onComplete={complete}
                     />
                   ))}
                 </div>
@@ -150,6 +170,36 @@ export default function Deadlines() {
             )
           })}
         </div>
+      )}
+
+      {done.length > 0 && (
+        <details className="mt-6">
+          <summary className="font-display cursor-pointer px-1 text-lg font-bold text-ink">
+            Completate{' '}
+            <span className="text-sm font-medium text-ink-soft">· {done.length}</span>
+          </summary>
+          <ul className="mt-3 space-y-2">
+            {done.map((d) => (
+              <li
+                key={d.id}
+                className="flex items-center gap-3 rounded-2xl bg-[color:var(--surface)] px-4 py-2.5 clay-sm"
+              >
+                <button type="button" onClick={() => setEditing(d)} className="min-w-0 flex-1 text-left">
+                  <span className="block truncate text-sm font-semibold text-ink">
+                    {deadlineMeta(d.type).icon} {d.title?.trim() || deadlineMeta(d.type).label}
+                  </span>
+                  <span className="text-xs text-ink-soft">{formatDate(d.due_date)}</span>
+                </button>
+                {/* Le ricorrenti hanno già generato la successiva: riaprirle farebbe un doppione. */}
+                {!d.is_recurring && (
+                  <Button size="sm" variant="ghost" onClick={() => void reopen(d)}>
+                    Riapri
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
 
       <DeadlineForm

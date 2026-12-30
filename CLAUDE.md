@@ -9,8 +9,9 @@ dimenticanza.
 
 - **Frontend**: React 19 + Vite + TypeScript + Tailwind CSS v4
 - **Backend**: Supabase (Postgres + Auth + Realtime + Storage)
-- **PWA**: `vite-plugin-pwa` con Workbox (service worker, offline cache,
-  notifiche push)
+- **PWA**: `vite-plugin-pwa` con Workbox (service worker, offline cache, Share
+  Target Android). Le notifiche push **non esistono ancora**: `reminder_days`
+  viene salvato ma nessuno lo usa
 - **Routing**: `react-router-dom` v7
 - **Deploy**: Vercel (frontend) + Supabase Cloud EU (backend) — vedi sezione
   "Deploy & infrastruttura" in fondo
@@ -30,6 +31,7 @@ Variabili ambiente richieste:
 ```
 VITE_SUPABASE_URL=https://nsrjhhwtfkcnkwgtffpm.supabase.co
 VITE_SUPABASE_ANON_KEY=<publishable o anon key>
+VITE_GOOGLE_CLIENT_ID=<facoltativa, per Gmail>
 ```
 
 Script:
@@ -39,6 +41,9 @@ Script:
 - `npm run preview` — preview del build
 - `npm run typecheck` — solo type-check
 - `npm run lint` — eslint
+- `npm test` — test unitari (vitest)
+- `supabase/tests/run.sh` — migration + test RLS su un Postgres locale
+  (`PGHOST`/`PGPORT`/`PGUSER`); non tocca mai il progetto remoto
 
 ## Progetto Supabase
 
@@ -69,8 +74,25 @@ Script:
 - **warranties** — garanzie prodotti; `expiry_date` calcolata via trigger
   da `purchase_date + warranty_months + extended_warranty_months`
 - **vouchers** — buoni regalo, rimborsi, resi, cashback, coupon
+- **receipts** — scontrini e ricevute con `category` e `tax_deductible` (730)
 - **home_maintenance** — manutenzioni casa/veicoli/animali con intervalli
   in mesi o in km
+
+### Allegati
+
+Bucket privato `documents`, percorso `<uid di chi carica>/<uuid>.<ext>`. Le
+tabelle receipts, warranties, vouchers e deadlines lo riferiscono con
+`attachment_path`; può leggere un file chi lo ha caricato o chi vede un record
+che lo riferisce (`can_read_document`).
+
+### Posta e quota AI
+
+- **email_suggestions** — proposte trovate nella posta. **Eccezione al modello
+  di proprietà**: hanno `user_id`, non `family_id`, e le vede solo chi le ha
+  generate. Diventano visibili al nucleo solo se registrate. Una riga
+  `status='none'` ricorda un'email già letta e senza nulla di utile. Il testo
+  delle email non viene salvato.
+- **ai_usage** — contatore giornaliero, scritto solo dalla edge function
 
 ### Row Level Security
 
@@ -83,8 +105,12 @@ Tutte le tabelle hanno RLS abilitato. Pattern:
 - `families`: select per membri, insert per autenticati, update/delete solo
   owner. Il trigger `add_creator_as_owner` aggiunge l'utente che inserisce
   come `owner` in `family_members`
-- `family_members`: select per membri stessa famiglia; insert/update/delete
-  consentito sull'utente stesso oppure dall'owner
+- `family_members`: select per membri stessa famiglia; delete consentito
+  sull'utente stesso oppure dall'owner
+- `family_members` si popola **solo** via trigger e RPC (nessun insert diretto);
+  l'utente può modificare soltanto il proprio `display_name`
+- RPC `complete_deadline(p_id)` segna fatta una scadenza e, se ricorrente, crea
+  la successiva
 - RPC `join_family_by_code(code, name)` per joinare una famiglia tramite
   codice invito
 - RPC `promote_personal_to_family(target_family, categories?)` per spostare
@@ -126,11 +152,39 @@ In `supabase/migrations/`:
   parent (persons/vehicles/pets), RPC `promote_personal_to_family` per spostare
   i record personali di un utente in una famiglia
 
-Applicate al progetto remoto via Supabase MCP. Per rigenerare i tipi TS:
+- `20261230100000_hardening_and_complete_deadline.sql` — chiude l'auto-inserimento
+  in una famiglia, corregge promote/demote, RPC `complete_deadline`
+- `20261230100100_receipts_attachments_email.sql` — receipts, allegati,
+  email_suggestions, quota AI
+
+(L'elenco non è completo: fa fede la cartella.) Le due `20261230*` **non sono
+ancora applicate** al progetto remoto; vanno applicate prima del deploy del
+frontend. `src/types/database.ts` è stato aggiornato a mano per loro: rigenerarlo
+appena sono applicate. Le precedenti sono state applicate via Supabase MCP. Per rigenerare i tipi TS:
 
 ```bash
 npx supabase gen types typescript --project-id nsrjhhwtfkcnkwgtffpm > src/types/database.ts
 ```
+
+## Lettura automatica (foto, PDF, testo, email)
+
+Principio: ciò che l'AI legge è sempre una **bozza** (`lib/drafts.ts`), mostrata
+in `DraftCard` e aperta nel form normale già compilato (`DraftForm`). Niente
+viene salvato senza conferma.
+
+- `supabase/functions/read-documents` — unica chiamata ad Anthropic. Verifica
+  l'utente, consuma la quota, restituisce bozze. La chiave sta solo nei secret
+- `lib/readDocuments.ts` — client della funzione; `lib/attachments.ts` — riduce
+  le foto e le carica solo al salvataggio
+- `lib/gmail.ts` + `public/gmail-callback.html` — OAuth nel browser, sola
+  lettura. Il token dura un'ora, resta in `sessionStorage` e non passa mai dal
+  backend: per questo il controllo parte a richiesta e non in background
+- `lib/emailSync.ts` — cerca, salta le email già viste, analizza a gruppi di 10
+  (massimo 30 per volta), salva le proposte
+- `public/share-target.js` + `lib/shareTarget.ts` — menu "Condividi" (Android)
+
+Il testo di email e documenti è input non fidato: il prompt lo dichiara, lo
+schema dell'output è vincolato e `normalizeDraft` rivalida tutto.
 
 ## Struttura cartelle frontend
 
@@ -140,24 +194,28 @@ src/
     layout/        # AppShell, Sidebar, BottomNav
     ui/            # Button, Card, Badge, Modal, Form
     deadlines/  subscriptions/  warranties/
-    vouchers/   maintenance/    family/
+    vouchers/   receipts/       persons/
+    payment/    drafts/
   pages/
     Dashboard.tsx       # timeline 60 giorni + abbonamenti del mese
     Deadlines.tsx
     Subscriptions.tsx
-    Warranties.tsx
     Vouchers.tsx
-    Maintenance.tsx
+    Receipts.tsx        # /scontrini: scontrini (730) e garanzie
+    Scan.tsx            # /scansiona
+    Mail.tsx            # /posta
     Family.tsx          # gestione nucleo + inviti
     Settings.tsx
   hooks/
-    useFamily.ts
+    useFamily.tsx       # provider unico, caricato una volta
+    useOwnedRecords.ts  # base comune degli hook per tabella
     useDeadlines.ts ...
   lib/
     supabase.ts         # client Supabase
     deadlineEngine.ts   # logica calcolo scadenze italiane
     format.ts           # formattatori it-IT (date, valuta)
-    notifications.ts
+    drafts.ts  readDocuments.ts  gmail.ts  emailSync.ts  attachments.ts
+    errors.ts           # messaggi d'errore leggibili
   types/
     database.ts         # generato da Supabase
     index.ts            # re-export tipi entità
@@ -188,6 +246,9 @@ Funzioni pure per calcolare le scadenze burocratiche italiane:
 Home: timeline degli oggetti in scadenza nei prossimi 60 giorni, raggruppati
 per urgenza (🔴 7gg, 🟡 30gg, 🟢 60gg). Sotto: somma abbonamenti del mese
 corrente.
+
+`home_maintenance`, `vehicles` e `pets` esistono nel DB ma non hanno ancora una
+pagina.
 
 ## UX italiana
 
@@ -286,6 +347,10 @@ su Cloud e self-hosted.
 - Anon/service key sempre in env var, mai nel repo.
 
 ### Nota privacy fase familiare
+
+Eccezione dalle funzioni di lettura: foto, PDF ed email analizzati vanno ad
+Anthropic (USA) tramite la edge function. L'app lo dichiara in `/scansiona`,
+`/posta` (con consenso esplicito) e nelle impostazioni.
 
 Distribuzione attuale: solo familiari consapevoli, niente pubblicazione store.
 GDPR copre il trattamento sotto eccezione domestica (art. 2.2.c). Vercel serve

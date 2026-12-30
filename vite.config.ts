@@ -14,12 +14,29 @@ export default defineConfig({
         name: 'FamilyHub',
         short_name: 'FamilyHub',
         description: 'Gestione condivisa di scadenze, abbonamenti e promemoria familiari',
-        theme_color: '#0ea5e9',
-        background_color: '#ffffff',
+        theme_color: '#FFB39E',
+        background_color: '#FFF1E6',
         display: 'standalone',
         start_url: '/',
         scope: '/',
         lang: 'it-IT',
+        // Android: FamilyHub compare nel menu "Condividi" di foto e messaggi.
+        share_target: {
+          action: '/condividi',
+          method: 'POST',
+          enctype: 'multipart/form-data',
+          params: {
+            title: 'title',
+            text: 'text',
+            url: 'url',
+            files: [{ name: 'file', accept: ['image/*', 'application/pdf'] }],
+          },
+        },
+        shortcuts: [
+          { name: 'Scansiona', url: '/scansiona' },
+          { name: 'Scadenze', url: '/scadenze' },
+          { name: 'Buoni', url: '/buoni' },
+        ],
         icons: [
           { src: 'pwa-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'pwa-512.png', sizes: '512x512', type: 'image/png' },
@@ -27,11 +44,14 @@ export default defineConfig({
         ],
       },
       workbox: {
+        importScripts: ['share-target.js'],
         navigateFallback: '/index.html',
         globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
         runtimeCaching: [
           {
-            urlPattern: ({ url }) => url.origin.endsWith('.supabase.co'),
+            // Solo i dati: allegati, login e lettura AI non vanno in cache.
+            urlPattern: ({ url }) =>
+              url.origin.endsWith('.supabase.co') && url.pathname.startsWith('/rest/v1/'),
             handler: 'NetworkFirst',
             options: {
               cacheName: 'supabase-api',

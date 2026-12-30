@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { AppShell } from '../components/layout/AppShell'
 import { DraftCard } from '../components/drafts/DraftCard'
 import { DraftForm } from '../components/drafts/DraftForm'
@@ -34,7 +34,11 @@ export default function Mail() {
   const [days, setDays] = useState(90)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [result, setResult] = useState<SyncResult | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  // Impostato da public/gmail-callback.html se Google non ha dato il permesso.
+  const [params] = useSearchParams()
+  const [error, setError] = useState<string | null>(
+    params.has('errore') ? 'Gmail non è stata collegata: permesso non concesso.' : null,
+  )
   const [kinds, setKinds] = useState<Record<string, DraftKind>>({})
   const [registering, setRegistering] = useState<string | null>(null)
 

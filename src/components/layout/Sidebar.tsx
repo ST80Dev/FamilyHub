@@ -1,5 +1,5 @@
 import { Link, NavLink } from 'react-router-dom'
-import { NAV_ITEMS } from './navItems'
+import { NAV_ITEMS, TOOL_ITEMS } from './navItems'
 
 export function Sidebar() {
   return (
@@ -18,7 +18,7 @@ export function Sidebar() {
 
       <nav aria-label="Navigazione laterale" className="clay rounded-[28px] p-3">
         <ul className="flex flex-col gap-1">
-          {NAV_ITEMS.map((item) => (
+          {[...NAV_ITEMS, ...TOOL_ITEMS].map((item) => (
             <li key={item.to}>
               <NavLink
                 to={item.to}

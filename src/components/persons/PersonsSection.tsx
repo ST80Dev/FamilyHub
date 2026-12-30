@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Button, Card } from '../ui'
+import { Button, Card, Notice } from '../ui'
 import { useAuth } from '../../hooks/useAuth'
 import { useFamily } from '../../hooks/useFamily'
 import { usePersons } from '../../hooks/usePersons'
@@ -21,7 +21,7 @@ function emailPrefix(email: string | null | undefined): string {
 export function PersonsSection() {
   const { user } = useAuth()
   const { family, refresh: refreshFamily } = useFamily()
-  const { persons, loading, refresh } = usePersons()
+  const { persons, loading, error, refresh } = usePersons()
   const [creating, setCreating] = useState<'normal' | 'self' | null>(null)
   const [editing, setEditing] = useState<Person | null>(null)
 
@@ -75,11 +75,13 @@ export function PersonsSection() {
         </Button>
       </div>
 
+      {error && <Notice className="mt-4" onRetry={refresh}>{error}</Notice>}
+
       {loading && (
         <div className="mt-4 text-sm text-ink-soft">Caricamento…</div>
       )}
 
-      {!loading && (
+      {!loading && !error && (
         <ul className="mt-4 space-y-2">
           {/* "Io" sempre in cima, virtuale se non ancora salvato */}
           <li>

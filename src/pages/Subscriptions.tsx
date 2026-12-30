@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AppShell } from '../components/layout/AppShell'
-import { Button, Card, Chip } from '../components/ui'
+import { Button, Card, Chip, Notice } from '../components/ui'
 import { useAuth } from '../hooks/useAuth'
 import { useFamily } from '../hooks/useFamily'
 import { usePersons } from '../hooks/usePersons'
@@ -22,7 +22,7 @@ const MONTH_NAMES = [
 export default function Subscriptions() {
   const { user } = useAuth()
   const { family, loading: famLoading } = useFamily()
-  const { subscriptions, loading, refresh } = useSubscriptions()
+  const { subscriptions, loading, error: loadError, refresh } = useSubscriptions()
   const { persons } = usePersons()
   const personById = useMemo(
     () => new Map(persons.map((p) => [p.id, p])),
@@ -114,13 +114,19 @@ export default function Subscriptions() {
         />
       </Card>
 
+      {loadError && (
+        <Notice className="mt-4" onRetry={refresh}>
+          {loadError}
+        </Notice>
+      )}
+
       {loading && (
         <div className="mt-8 text-center text-sm text-ink-soft">
           Caricamento…
         </div>
       )}
 
-      {!loading && subscriptions.length === 0 && (
+      {!loading && !loadError && subscriptions.length === 0 && (
         <Card variant="surface" padding="lg" className="mt-6 text-center">
           <div className="mb-3 text-4xl" aria-hidden>💳</div>
           <h2 className="font-display text-xl font-bold text-ink">

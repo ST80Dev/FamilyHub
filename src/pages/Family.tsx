@@ -13,34 +13,32 @@ type Mode = 'create' | 'join'
 interface PersonalCounts {
   deadlines: number
   subscriptions: number
+  receipts: number
   warranties: number
   vouchers: number
   home_maintenance: number
   persons: number
   vehicles: number
   pets: number
+  payment_methods: number
 }
 
 const COUNT_LABELS: Record<keyof PersonalCounts, [string, string]> = {
   deadlines: ['scadenza', 'scadenze'],
   subscriptions: ['abbonamento', 'abbonamenti'],
+  receipts: ['scontrino', 'scontrini'],
   warranties: ['garanzia', 'garanzie'],
   vouchers: ['buono', 'buoni'],
   home_maintenance: ['manutenzione', 'manutenzioni'],
   persons: ['persona', 'persone'],
   vehicles: ['veicolo', 'veicoli'],
   pets: ['animale', 'animali'],
+  payment_methods: ['metodo di pagamento', 'metodi di pagamento'],
 }
 
 async function countPersonal(userId: string): Promise<PersonalCounts> {
-  const tables: (keyof PersonalCounts)[] = [
-    'deadlines', 'subscriptions', 'warranties', 'vouchers',
-    'home_maintenance', 'persons', 'vehicles', 'pets',
-  ]
-  const counts: PersonalCounts = {
-    deadlines: 0, subscriptions: 0, warranties: 0, vouchers: 0,
-    home_maintenance: 0, persons: 0, vehicles: 0, pets: 0,
-  }
+  const tables = Object.keys(COUNT_LABELS) as (keyof PersonalCounts)[]
+  const counts = Object.fromEntries(tables.map((t) => [t, 0])) as unknown as PersonalCounts
   await Promise.all(
     tables.map(async (t) => {
       const { count } = await supabase

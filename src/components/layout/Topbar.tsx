@@ -24,9 +24,18 @@ export function Topbar() {
           </p>
         </div>
       </Link>
-      <Link to="/impostazioni" aria-label="Impostazioni">
-        <Avatar name={selfPerson?.display_name} email={user?.email} size="md" />
-      </Link>
+      <div className="flex items-center gap-2">
+        <Link
+          to="/scansiona"
+          aria-label="Scansiona un documento"
+          className="grid h-11 w-11 place-items-center rounded-2xl bg-[color:var(--surface)] text-xl clay-sm"
+        >
+          📷
+        </Link>
+        <Link to="/impostazioni" aria-label="Impostazioni">
+          <Avatar name={selfPerson?.display_name} email={user?.email} size="md" />
+        </Link>
+      </div>
     </header>
   )
 }

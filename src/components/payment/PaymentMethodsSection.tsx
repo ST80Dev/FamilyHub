@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Card } from '../ui'
+import { Button, Card, Notice } from '../ui'
 import { useAuth } from '../../hooks/useAuth'
 import { useFamily } from '../../hooks/useFamily'
 import { usePaymentMethods } from '../../hooks/usePaymentMethods'
@@ -14,7 +14,7 @@ import type { PaymentMethod } from '../../types'
 export function PaymentMethodsSection() {
   const { user } = useAuth()
   const { family } = useFamily()
-  const { paymentMethods, loading, refresh } = usePaymentMethods()
+  const { paymentMethods, loading, error, refresh } = usePaymentMethods()
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<PaymentMethod | null>(null)
 
@@ -37,11 +37,13 @@ export function PaymentMethodsSection() {
         </Button>
       </div>
 
+      {error && <Notice className="mt-4" onRetry={refresh}>{error}</Notice>}
+
       {loading && (
         <div className="mt-4 text-sm text-ink-soft">Caricamento…</div>
       )}
 
-      {!loading && paymentMethods.length === 0 && (
+      {!loading && !error && paymentMethods.length === 0 && (
         <p className="mt-4 text-sm text-ink-soft">
           Nessun metodo registrato. Aggiungine uno per vedere il riepilogo
           settimanale degli addebiti.

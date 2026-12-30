@@ -11,6 +11,8 @@ const dateFmt = new Intl.DateTimeFormat('it-IT', {
 
 const currencyFmt = new Intl.NumberFormat('it-IT', {
   style: 'currency',
+    // Per l'italiano Intl ometterebbe il punto: "1234,56 €".
+    useGrouping: 'always',
   currency: 'EUR',
 })
 
@@ -30,7 +32,9 @@ export function formatCurrency(
   if (amount == null || amount === '') return '—'
   const n = typeof amount === 'string' ? Number(amount) : amount
   if (currency === 'EUR') return currencyFmt.format(n)
-  return new Intl.NumberFormat('it-IT', { style: 'currency', currency }).format(n)
+  return new Intl.NumberFormat('it-IT', { style: 'currency',
+    // Per l'italiano Intl ometterebbe il punto: "1234,56 €".
+    useGrouping: 'always', currency }).format(n)
 }
 
 export function formatNumber(n: number | null | undefined): string {
@@ -54,5 +58,8 @@ export function parseAmount(input: string): number | null {
 
 /** Importo da mostrare in un campo di testo, con la virgola. */
 export function amountToInput(amount: number | string | null | undefined): string {
-  return amount == null ? '' : String(amount).replace('.', ',')
+  if (amount == null) return ''
+  // 499.9 → "499,90", 25 → "25"
+  const text = String(amount)
+  return text.replace(/\.(\d+)$/, (_, d: string) => `,${d.padEnd(2, '0')}`)
 }

@@ -7,7 +7,7 @@
  */
 import type { EmailMessage } from './readDocuments'
 
-const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined
+const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID
 const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly'
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me'
 const STATE_KEY = 'fh.gmail.state'

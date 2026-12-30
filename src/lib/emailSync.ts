@@ -1,6 +1,6 @@
 /** Controllo della posta: cerca, analizza le email nuove, salva le proposte. */
 import { supabase } from './supabase'
-import { simplify } from './drafts'
+import { normalizeDraft, simplify } from './drafts'
 import { fetchMessage, searchMessages } from './gmail'
 import { EMAILS_PER_CALL, readEmails } from './readDocuments'
 import type { EmailMessage } from './readDocuments'
@@ -31,6 +31,22 @@ async function knownIds(ids: string[]): Promise<Set<string>> {
   return known
 }
 
+/** Abbonamenti già proposti in passato, anche se ignorati: non si ripropongono. */
+async function proposedSubscriptions(): Promise<Set<string>> {
+  const { data, error } = await supabase
+    .from('email_suggestions')
+    .select('payload')
+    .eq('payload->>kind', 'subscription')
+    .limit(1000)
+  if (error) throw error
+  return new Set(
+    data.flatMap((row) => {
+      const d = normalizeDraft(row.payload)
+      return d ? [simplify(d.title || d.merchant)] : []
+    }),
+  )
+}
+
 export async function syncEmails(
   token: string,
   days: number,
@@ -45,7 +61,7 @@ export async function syncEmails(
   let found = 0
   // La stessa ricevuta mensile arriva dodici volte l'anno: basta una proposta.
   // Confronto esatto: qui un falso positivo farebbe sparire una voce in silenzio.
-  const seenSubscriptions = new Set<string>()
+  const seenSubscriptions = await proposedSubscriptions()
   onProgress(0, todo.length)
 
   for (let i = 0; i < todo.length; i += EMAILS_PER_CALL) {
@@ -74,7 +90,7 @@ export async function syncEmails(
         seenSubscriptions.add(key)
         return true
       })
-      if (useful.length === 0) rows.push({ ...meta, status: 'none' })
+      if (useful.length === 0) rows.push({ ...meta, position: 0, payload: null, status: 'none' })
       useful.forEach((payload, position) =>
         rows.push({ ...meta, position, payload: { ...payload }, status: 'pending' }),
       )

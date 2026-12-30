@@ -6,6 +6,9 @@ import Deadlines from './pages/Deadlines'
 import Subscriptions from './pages/Subscriptions'
 import Vouchers from './pages/Vouchers'
 import Settings from './pages/Settings'
+import Scan from './pages/Scan'
+import Mail from './pages/Mail'
+import Receipts from './pages/Receipts'
 import { RequireAuth } from './components/RequireAuth'
 
 export default function App() {
@@ -42,6 +45,30 @@ export default function App() {
         element={
           <RequireAuth>
             <Vouchers />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/scontrini"
+        element={
+          <RequireAuth>
+            <Receipts />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/scansiona"
+        element={
+          <RequireAuth>
+            <Scan />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/posta"
+        element={
+          <RequireAuth>
+            <Mail />
           </RequireAuth>
         }
       />

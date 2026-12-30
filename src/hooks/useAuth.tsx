@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Session, User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
+import { disconnectGmail } from '../lib/gmail'
 
 interface AuthState {
   session: Session | null
@@ -52,7 +53,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { needsEmailConfirmation: !data.session }
       },
       async signOut() {
+        void disconnectGmail()
         const { error } = await supabase.auth.signOut()
+        // Le risposte in cache offline contengono dati di chi esce.
+        if ('caches' in globalThis) await caches.delete('supabase-api')
         if (error) throw error
       },
     }),
