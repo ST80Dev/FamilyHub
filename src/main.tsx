@@ -5,6 +5,7 @@ import { registerSW } from 'virtual:pwa-register'
 import './index.css'
 import App from './App'
 import { AuthProvider } from './hooks/useAuth'
+import { FamilyProvider } from './hooks/useFamily'
 import { ThemeProvider } from './hooks/useTheme'
 
 registerSW({ immediate: true })
@@ -14,7 +15,9 @@ createRoot(document.getElementById('root')!).render(
     <ThemeProvider>
       <BrowserRouter>
         <AuthProvider>
-          <App />
+          <FamilyProvider>
+            <App />
+          </FamilyProvider>
         </AuthProvider>
       </BrowserRouter>
     </ThemeProvider>

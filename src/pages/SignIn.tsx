@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { Button, Card, Field, Input } from '../components/ui'
+import { errorMessage } from '../lib/errors'
 
 type Mode = 'signin' | 'signup'
 
@@ -35,7 +36,7 @@ export default function SignIn() {
         }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Errore di autenticazione')
+      setError(errorMessage(err, 'Errore di autenticazione'))
     } finally {
       setSubmitting(false)
     }

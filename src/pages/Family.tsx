@@ -6,6 +6,7 @@ import { useFamily } from '../hooks/useFamily'
 import { supabase } from '../lib/supabase'
 import { AppShell } from '../components/layout/AppShell'
 import { Button, Card, Field, Input } from '../components/ui'
+import { errorMessage } from '../lib/errors'
 
 type Mode = 'create' | 'join'
 
@@ -126,7 +127,7 @@ export default function Family() {
       if (rpcErr) throw rpcErr
       refresh()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Errore creazione famiglia')
+      setError(errorMessage(err, 'Errore creazione famiglia'))
     } finally {
       setSubmitting(false)
     }
@@ -144,7 +145,7 @@ export default function Family() {
       if (rpcErr) throw rpcErr
       refresh()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Errore accesso famiglia')
+      setError(errorMessage(err, 'Errore accesso famiglia'))
     } finally {
       setSubmitting(false)
     }
@@ -170,7 +171,7 @@ export default function Family() {
       setPromoted(pendingPromotion.familyId)
       setPendingPromotion(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Errore condivisione')
+      setError(errorMessage(err, 'Errore condivisione'))
     } finally {
       setPromoting(false)
     }
@@ -208,7 +209,7 @@ export default function Family() {
       setRenaming(false)
       refresh()
     } catch (err) {
-      setRenameError(err instanceof Error ? err.message : 'Errore rinomina')
+      setRenameError(errorMessage(err, 'Errore rinomina'))
     } finally {
       setRenameSubmitting(false)
     }
@@ -230,7 +231,7 @@ export default function Family() {
       setPromoted(null)
       refresh()
     } catch (err) {
-      setDissolveError(err instanceof Error ? err.message : 'Errore eliminazione')
+      setDissolveError(errorMessage(err, 'Errore eliminazione'))
     } finally {
       setDissolving(false)
     }

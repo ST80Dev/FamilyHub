@@ -1,0 +1,6 @@
+project_id = "nsrjhhwtfkcnkwgtffpm"
+
+# La funzione verifica da sola il token con auth.getUser(): il controllo del
+# gateway non riconosce i JWT firmati con le nuove chiavi asimmetriche.
+[functions.read-documents]
+verify_jwt = false

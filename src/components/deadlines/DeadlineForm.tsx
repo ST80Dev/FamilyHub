@@ -1,27 +1,35 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Button, Field, Input, Modal, Select, Textarea } from '../ui'
+import { AttachmentField } from '../ui/AttachmentField'
 import { supabase } from '../../lib/supabase'
 import { todayISO } from '../../lib/deadlineEngine'
 import { DEADLINE_META, DEADLINE_TYPES } from '../../lib/deadlineMeta'
 import { paymentMethodLabel } from '../../lib/paymentMethodMeta'
+import { amountToInput, parseAmount } from '../../lib/format'
 import { personAvatar } from '../../lib/personMeta'
 import { usePaymentMethods } from '../../hooks/usePaymentMethods'
 import { usePersons } from '../../hooks/usePersons'
+import { attachmentColumn, removeUnusedAttachment } from '../../lib/attachments'
+import type { PendingAttachment } from '../../lib/attachments'
 import type { RecordScope } from '../../lib/ownership'
 import type { Deadline, DeadlineType } from '../../types'
+import { errorMessage } from '../../lib/errors'
 
 interface Props {
   open: boolean
   onClose: () => void
   onSaved: () => void
   scope: RecordScope
+  /** Valori letti da un documento, da rivedere prima di salvare. */
+  prefill?: Partial<DeadlineFormState>
+  attachment?: PendingAttachment | null
   initial?: Deadline | null
   duplicateFrom?: Deadline | null
   onDuplicate?: (d: Deadline) => void
 }
 
-interface FormState {
+export interface DeadlineFormState {
   type: DeadlineType
   title: string
   due_date: string
@@ -35,7 +43,7 @@ interface FormState {
   person_id: string
 }
 
-function initialState(d?: Deadline | null): FormState {
+function initialState(d?: Deadline | null): DeadlineFormState {
   return {
     type: d?.type ?? 'custom',
     title: d?.title ?? '',
@@ -44,7 +52,7 @@ function initialState(d?: Deadline | null): FormState {
     is_recurring: d?.is_recurring ?? false,
     recurrence_months: d?.recurrence_months ? String(d.recurrence_months) : '12',
     reminder_days_before: String(d?.reminder_days_before ?? 7),
-    amount: d?.amount != null ? String(d.amount) : '',
+    amount: amountToInput(d?.amount),
     amount_is_estimated: d?.amount_is_estimated ?? false,
     payment_method_id: d?.payment_method_id ?? '',
     person_id: d?.person_id ?? '',
@@ -56,6 +64,8 @@ export function DeadlineForm({
   onClose,
   onSaved,
   scope,
+  prefill,
+  attachment,
   initial,
   duplicateFrom,
   onDuplicate,
@@ -75,6 +85,8 @@ export function DeadlineForm({
       <DeadlineFormBody
         key={key}
         scope={scope}
+        prefill={prefill}
+        attachment={attachment}
         initial={initial}
         duplicateFrom={duplicateFrom}
         onClose={onClose}
@@ -87,6 +99,9 @@ export function DeadlineForm({
 
 interface BodyProps {
   scope: RecordScope
+  /** Valori letti da un documento, da rivedere prima di salvare. */
+  prefill?: Partial<DeadlineFormState>
+  attachment?: PendingAttachment | null
   initial?: Deadline | null
   duplicateFrom?: Deadline | null
   onClose: () => void
@@ -96,6 +111,8 @@ interface BodyProps {
 
 function DeadlineFormBody({
   scope,
+  prefill,
+  attachment,
   initial,
   duplicateFrom,
   onClose,
@@ -103,11 +120,15 @@ function DeadlineFormBody({
   onDuplicate,
 }: BodyProps) {
   const source = initial ?? duplicateFrom ?? null
-  const [state, setState] = useState<FormState>(() => initialState(source))
+  const [state, setState] = useState<DeadlineFormState>(() => ({
+    ...initialState(source),
+    ...prefill,
+  }))
+  const [pending, setPending] = useState(attachment ?? null)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notesExpanded, setNotesExpanded] = useState(() =>
-    Boolean(source?.notes),
+    Boolean(source?.notes || prefill?.notes),
   )
   const { persons } = usePersons()
   const { paymentMethods } = usePaymentMethods()
@@ -115,12 +136,13 @@ function DeadlineFormBody({
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setError(null)
+    const amount = state.amount.trim() === '' ? null : parseAmount(state.amount)
+    if (amount === null && state.amount.trim() !== '') {
+      setError('L’importo non è un numero valido: scrivilo come 12,50.')
+      return
+    }
     setSubmitting(true)
     try {
-      const parsedAmount =
-        state.amount.trim() === ''
-          ? null
-          : Number(state.amount.replace(',', '.'))
       const base = {
         type: state.type,
         title: state.title.trim() || null,
@@ -130,25 +152,24 @@ function DeadlineFormBody({
         recurrence_months: state.is_recurring
           ? Number(state.recurrence_months) || null
           : null,
-        reminder_days_before: Number(state.reminder_days_before) || 7,
-        amount: parsedAmount != null && !Number.isNaN(parsedAmount) ? parsedAmount : null,
-        amount_is_estimated:
-          parsedAmount != null && !Number.isNaN(parsedAmount)
-            ? state.amount_is_estimated
-            : false,
+        reminder_days_before: state.reminder_days_before === '' ? 7 : Number(state.reminder_days_before),
+        amount,
+        amount_is_estimated: amount !== null && state.amount_is_estimated,
         payment_method_id: state.payment_method_id || null,
         person_id: state.person_id || null,
       }
 
+      const record = { ...base, ...(await attachmentColumn(pending)) }
       const query = initial
-        ? supabase.from('deadlines').update(base).eq('id', initial.id)
-        : supabase.from('deadlines').insert({ ...base, ...scope })
+        ? supabase.from('deadlines').update(record).eq('id', initial.id)
+        : supabase.from('deadlines').insert({ ...record, ...scope })
       const { error: e } = await query
       if (e) throw e
+      if (pending) void removeUnusedAttachment(initial?.attachment_path)
       onSaved()
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Errore salvataggio')
+      setError(errorMessage(err, 'Errore salvataggio'))
     } finally {
       setSubmitting(false)
     }
@@ -164,10 +185,11 @@ function DeadlineFormBody({
         .delete()
         .eq('id', initial.id)
       if (e) throw e
+      void removeUnusedAttachment(initial.attachment_path)
       onSaved()
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Errore eliminazione')
+      setError(errorMessage(err, 'Errore eliminazione'))
     } finally {
       setSubmitting(false)
     }
@@ -345,6 +367,12 @@ function DeadlineFormBody({
             />
           </Field>
         </div>
+
+        <AttachmentField
+          path={initial?.attachment_path}
+          pending={pending}
+          onChange={setPending}
+        />
 
         {error && (
           <div className="rounded-2xl bg-[color:var(--candy-peach)]/30 px-3 py-2 text-sm text-[color:var(--candy-ink)]">

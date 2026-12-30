@@ -8,6 +8,7 @@ import {
 } from '../../lib/paymentMethodMeta'
 import type { RecordScope } from '../../lib/ownership'
 import type { PaymentMethod, PaymentMethodType } from '../../types'
+import { errorMessage } from '../../lib/errors'
 
 interface Props {
   open: boolean
@@ -97,7 +98,7 @@ function PaymentMethodFormBody({ scope, initial, onClose, onSaved }: BodyProps) 
       onSaved()
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Errore salvataggio')
+      setError(errorMessage(err, 'Errore salvataggio'))
     } finally {
       setSubmitting(false)
     }
@@ -116,7 +117,7 @@ function PaymentMethodFormBody({ scope, initial, onClose, onSaved }: BodyProps) 
       onSaved()
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Errore eliminazione')
+      setError(errorMessage(err, 'Errore eliminazione'))
     } finally {
       setSubmitting(false)
     }

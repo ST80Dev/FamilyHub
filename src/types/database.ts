@@ -14,8 +14,27 @@ export type Database = {
   }
   public: {
     Tables: {
+      ai_usage: {
+        Row: {
+          calls: number
+          day: string
+          user_id: string
+        }
+        Insert: {
+          calls?: number
+          day?: string
+          user_id: string
+        }
+        Update: {
+          calls?: number
+          day?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       deadlines: {
         Row: {
+          attachment_path: string | null
           amount: number | null
           amount_is_estimated: boolean
           assigned_to_member_id: string | null
@@ -39,6 +58,7 @@ export type Database = {
           vehicle_id: string | null
         }
         Insert: {
+          attachment_path?: string | null
           amount?: number | null
           amount_is_estimated?: boolean
           assigned_to_member_id?: string | null
@@ -62,6 +82,7 @@ export type Database = {
           vehicle_id?: string | null
         }
         Update: {
+          attachment_path?: string | null
           amount?: number | null
           amount_is_estimated?: boolean
           assigned_to_member_id?: string | null
@@ -128,6 +149,45 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      email_suggestions: {
+        Row: {
+          created_at: string
+          email_date: string | null
+          email_from: string | null
+          email_subject: string | null
+          id: string
+          message_id: string
+          payload: Json | null
+          position: number
+          status: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          email_date?: string | null
+          email_from?: string | null
+          email_subject?: string | null
+          id?: string
+          message_id: string
+          payload?: Json | null
+          position?: number
+          status?: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          email_date?: string | null
+          email_from?: string | null
+          email_subject?: string | null
+          id?: string
+          message_id?: string
+          payload?: Json | null
+          position?: number
+          status?: string
+          user_id?: string
+        }
+        Relationships: []
       }
       families: {
         Row: {
@@ -423,6 +483,72 @@ export type Database = {
           },
         ]
       }
+      receipts: {
+        Row: {
+          attachment_path: string | null
+          category: Database["public"]["Enums"]["receipt_category"]
+          created_at: string
+          currency: string
+          family_id: string | null
+          id: string
+          merchant: string
+          notes: string | null
+          owner_user_id: string | null
+          person_id: string | null
+          purchase_date: string
+          tax_deductible: boolean
+          total: number
+          updated_at: string
+        }
+        Insert: {
+          attachment_path?: string | null
+          category?: Database["public"]["Enums"]["receipt_category"]
+          created_at?: string
+          currency?: string
+          family_id?: string | null
+          id?: string
+          merchant: string
+          notes?: string | null
+          owner_user_id?: string | null
+          person_id?: string | null
+          purchase_date: string
+          tax_deductible?: boolean
+          total?: number
+          updated_at?: string
+        }
+        Update: {
+          attachment_path?: string | null
+          category?: Database["public"]["Enums"]["receipt_category"]
+          created_at?: string
+          currency?: string
+          family_id?: string | null
+          id?: string
+          merchant?: string
+          notes?: string | null
+          owner_user_id?: string | null
+          person_id?: string | null
+          purchase_date?: string
+          tax_deductible?: boolean
+          total?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "receipts_family_id_fkey"
+            columns: ["family_id"]
+            isOneToOne: false
+            referencedRelation: "families"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "receipts_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "persons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       subscriptions: {
         Row: {
           amount: number
@@ -579,6 +705,7 @@ export type Database = {
       }
       vouchers: {
         Row: {
+          attachment_path: string | null
           amount: number
           code: string | null
           created_at: string
@@ -597,6 +724,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          attachment_path?: string | null
           amount?: number
           code?: string | null
           created_at?: string
@@ -615,6 +743,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          attachment_path?: string | null
           amount?: number
           code?: string | null
           created_at?: string
@@ -664,7 +793,7 @@ export type Database = {
           product_name: string
           purchase_date: string
           purchase_price: number | null
-          receipt_image_url: string | null
+          attachment_path: string | null
           serial_number: string | null
           store: string | null
           updated_at: string
@@ -684,7 +813,7 @@ export type Database = {
           product_name: string
           purchase_date: string
           purchase_price?: number | null
-          receipt_image_url?: string | null
+          attachment_path?: string | null
           serial_number?: string | null
           store?: string | null
           updated_at?: string
@@ -704,7 +833,7 @@ export type Database = {
           product_name?: string
           purchase_date?: string
           purchase_price?: number | null
-          receipt_image_url?: string | null
+          attachment_path?: string | null
           serial_number?: string | null
           store?: string | null
           updated_at?: string
@@ -741,6 +870,44 @@ export type Database = {
           parent_owner: string
         }
         Returns: undefined
+      }
+      can_read_document: { Args: { p_path: string }; Returns: boolean }
+      complete_deadline: {
+        Args: { p_id: string }
+        Returns: {
+          attachment_path: string | null
+          amount: number | null
+          amount_is_estimated: boolean
+          assigned_to_member_id: string | null
+          created_at: string
+          currency: string
+          due_date: string
+          family_id: string | null
+          id: string
+          is_recurring: boolean
+          notes: string | null
+          owner_user_id: string | null
+          payment_method_id: string | null
+          person_id: string | null
+          pet_id: string | null
+          recurrence_months: number | null
+          reminder_days_before: number
+          status: Database["public"]["Enums"]["deadline_status"]
+          title: string | null
+          type: Database["public"]["Enums"]["deadline_type"]
+          updated_at: string
+          vehicle_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "deadlines"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      consume_ai_quota: {
+        Args: { p_global_limit: number; p_user: string; p_user_limit: number }
+        Returns: boolean
       }
       create_family: {
         Args: { p_display_name?: string; p_name: string }
@@ -814,6 +981,19 @@ export type Database = {
         | "bank_account"
         | "other"
       person_kind: "human" | "pet"
+      receipt_category:
+        | "spesa"
+        | "farmacia"
+        | "visite_mediche"
+        | "veterinario"
+        | "istruzione"
+        | "sport"
+        | "casa"
+        | "elettronica"
+        | "abbigliamento"
+        | "ristorazione"
+        | "trasporti"
+        | "altro"
       subscription_category:
         | "streaming"
         | "musica"
@@ -1007,6 +1187,20 @@ export const Constants = {
         "other",
       ],
       person_kind: ["human", "pet"],
+      receipt_category: [
+        "spesa",
+        "farmacia",
+        "visite_mediche",
+        "veterinario",
+        "istruzione",
+        "sport",
+        "casa",
+        "elettronica",
+        "abbigliamento",
+        "ristorazione",
+        "trasporti",
+        "altro",
+      ],
       subscription_category: [
         "streaming",
         "musica",

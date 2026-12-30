@@ -2,8 +2,6 @@ import type { Subscription } from '../types'
 import { daysUntil, todayISO, type ISODate } from './deadlineEngine'
 import { monthlyEquivalent } from './subscriptionMeta'
 
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
-
 function parseISO(d: ISODate): Date {
   const [y, m, day] = d.split('-').map(Number)
   return new Date(Date.UTC(y, m - 1, day))
@@ -14,20 +12,6 @@ function toISO(d: Date): ISODate {
   const m = String(d.getUTCMonth() + 1).padStart(2, '0')
   const day = String(d.getUTCDate()).padStart(2, '0')
   return `${y}-${m}-${day}`
-}
-
-/** Aggiunge `n` mesi a `d`. Se il giorno non esiste nel mese di destinazione
- *  (es. 31 gennaio + 1 mese), viene riportato all'ultimo giorno valido. */
-export function addMonthsISO(d: ISODate, n: number): ISODate {
-  if (!ISO_DATE_RE.test(d)) throw new Error(`Data non valida: ${d}`)
-  const src = parseISO(d)
-  const day = src.getUTCDate()
-  const target = new Date(Date.UTC(src.getUTCFullYear(), src.getUTCMonth() + n, 1))
-  const lastDay = new Date(
-    Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0),
-  ).getUTCDate()
-  target.setUTCDate(Math.min(day, lastDay))
-  return toISO(target)
 }
 
 export function lastDayOfMonthISO(year: number, monthIndex: number): ISODate {

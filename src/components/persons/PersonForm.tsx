@@ -11,6 +11,7 @@ import {
 import { createFamily } from '../../lib/familyBootstrap'
 import { recordOwnership } from '../../lib/ownership'
 import type { Family, Person, PersonKind } from '../../types'
+import { errorMessage } from '../../lib/errors'
 
 interface Props {
   open: boolean
@@ -166,7 +167,7 @@ function PersonFormBody({
       onSaved()
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Errore salvataggio')
+      setError(errorMessage(err, 'Errore salvataggio'))
     } finally {
       setSubmitting(false)
     }
@@ -185,7 +186,7 @@ function PersonFormBody({
       onSaved()
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Errore eliminazione')
+      setError(errorMessage(err, 'Errore eliminazione'))
     } finally {
       setSubmitting(false)
     }

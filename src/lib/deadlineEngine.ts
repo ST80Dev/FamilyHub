@@ -23,17 +23,20 @@ function toISO(d: Date): ISODate {
   return `${y}-${m}-${day}`
 }
 
-function addYears(d: Date, years: number): Date {
-  const r = new Date(d)
-  r.setUTCFullYear(r.getUTCFullYear() + years)
-  return r
+/** Somma mesi restando nel mese di arrivo: 31 gennaio + 1 = 28 (o 29) febbraio. */
+function addMonths(d: Date, months: number): Date {
+  const y = d.getUTCFullYear()
+  const m = d.getUTCMonth() + months
+  const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate()
+  return new Date(Date.UTC(y, m, Math.min(d.getUTCDate(), lastDay)))
 }
 
-function addMonths(d: Date, months: number): Date {
-  const r = new Date(d)
-  const targetMonth = r.getUTCMonth() + months
-  r.setUTCMonth(targetMonth)
-  return r
+function addYears(d: Date, years: number): Date {
+  return addMonths(d, years * 12)
+}
+
+export function addMonthsISO(d: ISODate, months: number): ISODate {
+  return toISO(addMonths(parseISO(d), months))
 }
 
 function addDays(d: Date, days: number): Date {
@@ -236,9 +239,11 @@ export function nextBillingDate(
     annual: 12,
   }
   const step = monthsByCycle[cycle]
-  let next = parseISO(startDate)
+  const start = parseISO(startDate)
   const r = parseISO(ref)
-  while (next < r) next = addMonths(next, step)
+  let next = start
+  // Sempre dalla data iniziale, così il 31 non diventa 28 per tutti i mesi dopo febbraio.
+  for (let k = 1; next < r; k++) next = addMonths(start, step * k)
   return toISO(next)
 }
 

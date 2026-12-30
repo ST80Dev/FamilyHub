@@ -4,6 +4,9 @@ const dateFmt = new Intl.DateTimeFormat('it-IT', {
   day: '2-digit',
   month: '2-digit',
   year: 'numeric',
+  // Le date ISO senza ora sono interpretate come UTC: senza questo, a ovest di
+  // Greenwich si vedrebbe il giorno prima.
+  timeZone: 'UTC',
 })
 
 const currencyFmt = new Intl.NumberFormat('it-IT', {
@@ -33,4 +36,23 @@ export function formatCurrency(
 export function formatNumber(n: number | null | undefined): string {
   if (n == null) return '—'
   return numberFmt.format(n)
+}
+
+/**
+ * Legge un importo scritto all'italiana ("1.234,56", "€ 12,5") o con il punto
+ * decimale ("12.50"). Restituisce `null` se non è un numero: chi chiama deve
+ * segnalarlo, mai salvarlo come zero.
+ */
+export function parseAmount(input: string): number | null {
+  let s = input.replace(/[\s€%]/g, '')
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.')
+  // "1.234" o "1.234.567": punti delle migliaia
+  else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '')
+  if (!/^\d+(\.\d*)?$|^\.\d+$/.test(s)) return null
+  return Math.round(Number(s) * 100) / 100
+}
+
+/** Importo da mostrare in un campo di testo, con la virgola. */
+export function amountToInput(amount: number | string | null | undefined): string {
+  return amount == null ? '' : String(amount).replace('.', ',')
 }

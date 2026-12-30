@@ -1,12 +1,17 @@
 import { useMemo, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
 import { Button, Field, Input, Modal, Select, Textarea } from '../ui'
+import { AttachmentField } from '../ui/AttachmentField'
 import { supabase } from '../../lib/supabase'
 import { VOUCHER_META, VOUCHER_STATUS_LABEL, VOUCHER_TYPES } from '../../lib/voucherMeta'
+import { amountToInput, parseAmount } from '../../lib/format'
 import { personAvatar } from '../../lib/personMeta'
 import { usePersons } from '../../hooks/usePersons'
+import { attachmentColumn, removeUnusedAttachment } from '../../lib/attachments'
+import type { PendingAttachment } from '../../lib/attachments'
 import type { RecordScope } from '../../lib/ownership'
 import type { Voucher, VoucherStatus, VoucherType } from '../../types'
+import { errorMessage } from '../../lib/errors'
 
 const STATUSES: VoucherStatus[] = ['available', 'used', 'expired']
 
@@ -15,13 +20,16 @@ interface Props {
   onClose: () => void
   onSaved: () => void
   scope: RecordScope
+  /** Valori letti da un documento, da rivedere prima di salvare. */
+  prefill?: Partial<VoucherFormState>
+  attachment?: PendingAttachment | null
   initial?: Voucher | null
   issuerSuggestions?: string[]
   duplicateFrom?: Voucher | null
   onDuplicate?: (v: Voucher) => void
 }
 
-interface FormState {
+export interface VoucherFormState {
   type: VoucherType
   issuer: string
   code: string
@@ -35,12 +43,12 @@ interface FormState {
   notes: string
 }
 
-function initialState(v?: Voucher | null, isDuplicate = false): FormState {
+function initialState(v?: Voucher | null, isDuplicate = false): VoucherFormState {
   return {
     type: v?.type ?? 'regalo',
     issuer: v?.issuer ?? '',
     code: isDuplicate ? '' : v?.code ?? '',
-    amount: v ? String(v.amount) : '',
+    amount: amountToInput(v?.amount),
     is_percentage: v?.is_percentage ?? false,
     currency: v?.currency ?? 'EUR',
     issue_date: v?.issue_date ?? '',
@@ -56,6 +64,8 @@ export function VoucherForm({
   onClose,
   onSaved,
   scope,
+  prefill,
+  attachment,
   initial,
   issuerSuggestions,
   duplicateFrom,
@@ -76,6 +86,8 @@ export function VoucherForm({
       <VoucherFormBody
         key={key}
         scope={scope}
+        prefill={prefill}
+        attachment={attachment}
         initial={initial}
         duplicateFrom={duplicateFrom}
         onClose={onClose}
@@ -89,6 +101,9 @@ export function VoucherForm({
 
 interface BodyProps {
   scope: RecordScope
+  /** Valori letti da un documento, da rivedere prima di salvare. */
+  prefill?: Partial<VoucherFormState>
+  attachment?: PendingAttachment | null
   initial?: Voucher | null
   duplicateFrom?: Voucher | null
   onClose: () => void
@@ -99,6 +114,8 @@ interface BodyProps {
 
 function VoucherFormBody({
   scope,
+  prefill,
+  attachment,
   initial,
   duplicateFrom,
   onClose,
@@ -107,13 +124,17 @@ function VoucherFormBody({
   onDuplicate,
 }: BodyProps) {
   const source = initial ?? duplicateFrom ?? null
-  const [state, setState] = useState<FormState>(() =>
-    initialState(source, !initial && Boolean(duplicateFrom)),
-  )
+  const [state, setState] = useState<VoucherFormState>(() => ({
+    ...initialState(source, !initial && Boolean(duplicateFrom)),
+    ...prefill,
+  }))
+  const [pending, setPending] = useState(attachment ?? null)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [notesExpanded, setNotesExpanded] = useState(() => Boolean(source?.notes))
-  const [showCode, setShowCode] = useState(false)
+  const [notesExpanded, setNotesExpanded] = useState(() =>
+    Boolean(source?.notes || prefill?.notes),
+  )
+  const [showCode, setShowCode] = useState(Boolean(prefill?.code))
   const [issuerFocused, setIssuerFocused] = useState(false)
   const issuerBlurTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { persons } = usePersons()
@@ -132,13 +153,18 @@ function VoucherFormBody({
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setError(null)
+    const amount = parseAmount(state.amount)
+    if (amount === null) {
+      setError('Il valore non è un numero valido: scrivilo come 12,50.')
+      return
+    }
     setSubmitting(true)
     try {
       const base = {
         type: state.type,
         issuer: state.issuer.trim(),
         code: state.code.trim() || null,
-        amount: Number(state.amount.replace(',', '.')) || 0,
+        amount,
         is_percentage: state.is_percentage,
         currency: state.is_percentage
           ? 'EUR'
@@ -150,15 +176,17 @@ function VoucherFormBody({
         notes: state.notes.trim() || null,
       }
 
+      const record = { ...base, ...(await attachmentColumn(pending)) }
       const query = initial
-        ? supabase.from('vouchers').update(base).eq('id', initial.id)
-        : supabase.from('vouchers').insert({ ...base, ...scope })
+        ? supabase.from('vouchers').update(record).eq('id', initial.id)
+        : supabase.from('vouchers').insert({ ...record, ...scope })
       const { error: e } = await query
       if (e) throw e
+      if (pending) void removeUnusedAttachment(initial?.attachment_path)
       onSaved()
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Errore salvataggio')
+      setError(errorMessage(err, 'Errore salvataggio'))
     } finally {
       setSubmitting(false)
     }
@@ -174,10 +202,11 @@ function VoucherFormBody({
         .delete()
         .eq('id', initial.id)
       if (e) throw e
+      void removeUnusedAttachment(initial.attachment_path)
       onSaved()
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Errore eliminazione')
+      setError(errorMessage(err, 'Errore eliminazione'))
     } finally {
       setSubmitting(false)
     }
@@ -413,6 +442,12 @@ function VoucherFormBody({
           />
         )}
       </div>
+
+      <AttachmentField
+        path={initial?.attachment_path}
+        pending={pending}
+        onChange={setPending}
+      />
 
       {error && (
         <div className="rounded-2xl bg-[color:var(--candy-peach)]/30 px-3 py-2 text-sm text-[color:var(--candy-ink)]">

@@ -34,3 +34,4 @@ dev-dist
 # Supabase local
 supabase/.branches
 supabase/.temp
+supabase/functions/**/deno.lock

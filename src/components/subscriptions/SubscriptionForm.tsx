@@ -2,18 +2,17 @@ import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Button, Field, Input, Modal, Select, Textarea } from '../ui'
 import { supabase } from '../../lib/supabase'
-import { todayISO } from '../../lib/deadlineEngine'
+import { addMonthsISO, todayISO } from '../../lib/deadlineEngine'
 import {
   BILLING_CYCLE_LABEL,
   SUBSCRIPTION_CATEGORIES,
   SUBSCRIPTION_META,
 } from '../../lib/subscriptionMeta'
 import {
-  addMonthsISO,
   cancellationNoticeDate,
   lastDayOfMonthISO,
 } from '../../lib/subscriptionForecast'
-import { formatDate } from '../../lib/format'
+import { amountToInput, formatDate, parseAmount } from '../../lib/format'
 import { paymentMethodLabel } from '../../lib/paymentMethodMeta'
 import { personAvatar } from '../../lib/personMeta'
 import { usePaymentMethods } from '../../hooks/usePaymentMethods'
@@ -25,6 +24,7 @@ import type {
   SubscriptionCategory,
   SubscriptionStatus,
 } from '../../types'
+import { errorMessage } from '../../lib/errors'
 
 const STATUSES: SubscriptionStatus[] = ['active', 'paused', 'cancelled']
 const STATUS_LABEL: Record<SubscriptionStatus, string> = {
@@ -51,12 +51,14 @@ interface Props {
   onClose: () => void
   onSaved: () => void
   scope: RecordScope
+  /** Valori letti da un documento, da rivedere prima di salvare. */
+  prefill?: Partial<SubscriptionFormState>
   initial?: Subscription | null
   duplicateFrom?: Subscription | null
   onDuplicate?: (s: Subscription) => void
 }
 
-interface FormState {
+export interface SubscriptionFormState {
   name: string
   provider: string
   category: SubscriptionCategory
@@ -83,7 +85,7 @@ function todayParts(): { month: string; year: string } {
   return { month: String(d.getMonth() + 1), year: String(d.getFullYear()) }
 }
 
-function initialState(s?: Subscription | null): FormState {
+function initialState(s?: Subscription | null): SubscriptionFormState {
   const today = todayParts()
   let end_mode: EndMode = 'none'
   let end_month = today.month
@@ -100,7 +102,7 @@ function initialState(s?: Subscription | null): FormState {
     name: s?.name ?? '',
     provider: s?.provider ?? '',
     category: s?.category ?? 'streaming',
-    amount: s ? String(s.amount) : '',
+    amount: amountToInput(s?.amount),
     currency: s?.currency ?? 'EUR',
     billing_cycle: s?.billing_cycle ?? 'monthly',
     next_billing_date: s?.next_billing_date ?? todayISO(),
@@ -122,7 +124,7 @@ function initialState(s?: Subscription | null): FormState {
 }
 
 /** Trasforma la modalità + input dell'utente in una data ISO (o null). */
-function resolvePlannedEnd(s: FormState): string | null {
+function resolvePlannedEnd(s: SubscriptionFormState): string | null {
   switch (s.end_mode) {
     case 'none':
       return null
@@ -148,6 +150,7 @@ export function SubscriptionForm({
   onClose,
   onSaved,
   scope,
+  prefill,
   initial,
   duplicateFrom,
   onDuplicate,
@@ -167,6 +170,7 @@ export function SubscriptionForm({
       <SubscriptionFormBody
         key={key}
         scope={scope}
+        prefill={prefill}
         initial={initial}
         duplicateFrom={duplicateFrom}
         onClose={onClose}
@@ -179,6 +183,8 @@ export function SubscriptionForm({
 
 interface BodyProps {
   scope: RecordScope
+  /** Valori letti da un documento, da rivedere prima di salvare. */
+  prefill?: Partial<SubscriptionFormState>
   initial?: Subscription | null
   duplicateFrom?: Subscription | null
   onClose: () => void
@@ -188,6 +194,7 @@ interface BodyProps {
 
 function SubscriptionFormBody({
   scope,
+  prefill,
   initial,
   duplicateFrom,
   onClose,
@@ -195,11 +202,14 @@ function SubscriptionFormBody({
   onDuplicate,
 }: BodyProps) {
   const source = initial ?? duplicateFrom ?? null
-  const [state, setState] = useState<FormState>(() => initialState(source))
+  const [state, setState] = useState<SubscriptionFormState>(() => ({
+    ...initialState(source),
+    ...prefill,
+  }))
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notesExpanded, setNotesExpanded] = useState(() =>
-    Boolean(source?.notes),
+    Boolean(source?.notes || prefill?.notes),
   )
   const { paymentMethods } = usePaymentMethods()
   const { persons } = usePersons()
@@ -218,6 +228,11 @@ function SubscriptionFormBody({
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setError(null)
+    const amount = parseAmount(state.amount)
+    if (amount === null) {
+      setError('L’importo non è un numero valido: scrivilo come 12,50.')
+      return
+    }
     setSubmitting(true)
     try {
       const planned_end_date = resolvePlannedEnd(state)
@@ -230,13 +245,13 @@ function SubscriptionFormBody({
         name: state.name.trim(),
         provider: state.provider.trim() || null,
         category: state.category,
-        amount: Number(state.amount.replace(',', '.')) || 0,
+        amount,
         currency: state.currency.trim().toUpperCase() || 'EUR',
         billing_cycle: state.billing_cycle,
         next_billing_date: state.next_billing_date || null,
         status: state.status,
         auto_renews: state.auto_renews,
-        reminder_days_before: Number(state.reminder_days_before) || 3,
+        reminder_days_before: state.reminder_days_before === '' ? 3 : Number(state.reminder_days_before),
         notes: state.notes.trim() || null,
         payment_method_id: state.payment_method_id || null,
         person_id: state.person_id || null,
@@ -252,7 +267,7 @@ function SubscriptionFormBody({
       onSaved()
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Errore salvataggio')
+      setError(errorMessage(err, 'Errore salvataggio'))
     } finally {
       setSubmitting(false)
     }
@@ -271,7 +286,7 @@ function SubscriptionFormBody({
       onSaved()
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Errore eliminazione')
+      setError(errorMessage(err, 'Errore eliminazione'))
     } finally {
       setSubmitting(false)
     }
